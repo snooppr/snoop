@@ -27,7 +27,7 @@ from charset_normalizer import detect as char_detect
 from collections import Counter
 from colorama import Fore, init, Style
 from concurrent.futures import as_completed, ProcessPoolExecutor, ThreadPoolExecutor, TimeoutError
-from multiprocessing import active_children, set_start_method, util
+from multiprocessing import active_children, set_start_method
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
@@ -81,13 +81,13 @@ _____/ _|  _|\\___/ \\___/  .__/
 
 ## Создание директорий результатов.
 def mkdir_path():
-    # try:
-    #     if not WINDOWS and "build" in VERSION:
-    #         replace_snoop_dir = os.path.join(os.environ["HOME"], 'snoop')
-    #         if os.path.exists(replace_snoop_dir):
-    #             shutil.move(replace_snoop_dir, os.path.join(os.environ["HOME"], '.snoop'))
-    # except Exception:
-    #     pass
+#    try:
+#        if not WINDOWS and "build" in VERSION:
+#            replace_snoop_dir = os.path.join(os.environ["HOME"], 'snoop')
+#            if os.path.exists(replace_snoop_dir):
+#                shutil.move(replace_snoop_dir, os.path.join(os.environ["HOME"], '.snoop'))
+#    except Exception:
+#        pass
 
     dirhome = os.path.join(os.environ["LOCALAPPDATA" if WINDOWS else "HOME"], "snoop" if WINDOWS else '.snoop')
 
@@ -125,14 +125,28 @@ MACOS = True if platform.system() == "Darwin" else False #поддержка mac
 
 E_MAIL = 'demo: snoopproject@protonmail.com'
 END_OF_LICENSE = (2027, 1, 1, 3, 0, 0, 0, 0, 0) #формат даты согласно международному стандарту ISO 8601: год-месяц-день.
-VERSION = version_snoop('v1.4.3', "s", "d")
+VERSION = version_snoop('v1.4.3a', "s", "d")
 DIRPATH = mkdir_path()
 TIME_START = time.time()
 TIME_DATE = time.localtime()
 
-#Патч для wayland.
-if LINUX and not os.environ.get('BROWSER') and shutil.which('xdg-open'):
-    os.environ['BROWSER'] = 'xdg-open'
+
+# Патч для wayland/qt6 + защита от подмены библиотек pyinstaller
+if LINUX and shutil.which("xdg-open"):
+    class CleanXdgOpen(webbrowser.BaseBrowser):
+        def open(self, url, new=0, autoraise=True):
+            env = os.environ.copy()
+            if "LD_LIBRARY_PATH_ORIG" in env: # системный путь библиотек вместо /tmp/_MEI...
+                env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
+
+            subprocess.Popen(["xdg-open", url], env=env)
+            return True
+
+    os.environ.pop("BROWSER", None)
+    webbrowser.register("xdg-open-clean", None, CleanXdgOpen(), preferred=True)
+
 
 dic_binding = {"badraw": [], "badzone": [],
                "censors": 0, "android_lame_workhorse": False}
@@ -143,7 +157,7 @@ def reseed_worker():
     random.seed()
     try:
         if hasattr(ssl, 'RAND_status') and not ssl.RAND_status():
-            ssl.RAND_add(os.urllib.urandom(32), 0.5)
+            ssl.RAND_add(os.urandom(32), 0.5)
     except Exception:
         pass
 
@@ -1180,7 +1194,7 @@ def license_snoop():
 ## ОСНОВА.
 def main_cli():
     if not WINDOWS and not MACOS:
-        util.register_after_fork(reseed_worker, reseed_worker)
+#        os.register_at_fork(after_in_child=reseed_worker)
         set_start_method('fork')
     if "full" in VERSION:
         premium()
